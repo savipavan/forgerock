@@ -1,0 +1,134 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: am-authz
+  namespace: forgerock
+  labels:
+    app: am-authz
+    component: access-management
+    role: authorization
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: am-authz
+  template:
+    metadata:
+      labels:
+        app: am-authz
+        component: access-management
+        role: authorization
+    spec:
+      terminationGracePeriodSeconds: 30
+      initContainers:
+        - name: wait-for-ds
+          image: busybox:1.36
+          command:
+            - /bin/sh
+            - -c
+            - |
+              until nc -z ds-idrepo-0.ds-idrepo 1389; do sleep 3; done
+              until nc -z ds-cts-0.ds-cts 1389; do sleep 3; done
+              echo "DS ready."
+
+        - name: openam-configurator
+          image: openidentityplatform/openam:latest
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/bash
+            - -c
+            - |
+              set -e
+              CONFIG_MARKER=/root/openam/.configured
+              if [ -f "$CONFIG_MARKER" ]; then
+                echo "OpenAM already configured, skipping."
+                exit 0
+              fi
+              sed \
+                -e "s|\${AM_ADMIN_PWD}|${AM_ADMIN_PWD}|g" \
+                -e "s|\${AM_ENCRYPTION_KEY}|${AM_ENCRYPTION_KEY}|g" \
+                -e "s|\${DS_ADMIN_PWD}|${DS_ADMIN_PWD}|g" \
+                /setup/setup-authz.properties > /tmp/setup.properties
+
+              CONF_JAR=$(find /usr/openam/ssoconfiguratortools -name "openam-configurator-tool*.jar" 2>/dev/null | head -1)
+              if [ -z "$CONF_JAR" ]; then
+                echo "ERROR: openam-configurator-tool jar not found under /usr/openam/ssoconfiguratortools/"
+                exit 1
+              fi
+              echo "Configurator jar: $CONF_JAR"
+
+              java -jar "$CONF_JAR" --file /tmp/setup.properties
+              touch "$CONFIG_MARKER"
+              echo "am-authz configuration complete."
+          env:
+            - name: AM_ADMIN_PWD
+              valueFrom:
+                secretKeyRef:
+                  name: am-secrets
+                  key: AM_ADMIN_PWD
+            - name: AM_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: am-secrets
+                  key: AM_ENCRYPTION_KEY
+            - name: DS_ADMIN_PWD
+              valueFrom:
+                secretKeyRef:
+                  name: ds-passwords
+                  key: DS_UID_ADMIN_PASSWORD
+          volumeMounts:
+            - name: openam-config
+              mountPath: /root/openam
+            - name: setup-properties
+              mountPath: /setup
+
+      containers:
+        - name: am
+          image: openidentityplatform/openam:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            # Disable XUI to reduce memory on the authz node
+            # and increase policy decision cache
+            - name: JAVA_OPTS
+              value: >-
+                -Xmx1.5g -Xms768m
+                -Dorg.forgerock.openam.xui.interface.enabled=false
+                -Dorg.forgerock.openam.policy.evaluation.decision.cache.enabled=true
+                -Dorg.forgerock.openam.policy.evaluation.decision.cache.maxsize=10000
+                -Dcom.iplanet.am.logStatus=ON
+          readinessProbe:
+            httpGet:
+              path: /openam/isAlive.jsp
+              port: 8080
+            initialDelaySeconds: 60
+            periodSeconds: 15
+            failureThreshold: 12
+          livenessProbe:
+            httpGet:
+              path: /openam/isAlive.jsp
+              port: 8080
+            initialDelaySeconds: 120
+            periodSeconds: 30
+          resources:
+            requests:
+              memory: "1.5Gi"
+              cpu: "500m"
+            limits:
+              memory: "2.5Gi"
+              cpu: "1000m"
+          volumeMounts:
+            - name: openam-config
+              mountPath: /root/openam
+
+      volumes:
+        - name: openam-config
+          emptyDir: {}
+        - name: setup-properties
+          configMap:
+            name: openam-setup
+            items:
+              - key: setup-authz.properties
+                path: setup-authz.properties

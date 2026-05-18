@@ -1,0 +1,77 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: am-configurator
+  namespace: forgerock
+  labels:
+    app: am-configurator
+    component: access-management
+spec:
+  # Re-running the job is safe — configurator detects existing config and exits 0
+  backoffLimit: 5
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: configurator
+          image: openidentityplatform/openam:latest
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/bash
+            - -c
+            - |
+              set -e
+
+              echo "==> Waiting for OpenAM to be accessible at http://openam:8080/openam ..."
+              until curl -sf --max-time 5 http://openam:8080/openam/ > /dev/null 2>&1; do
+                echo "  not ready yet, retrying in 10s..."
+                sleep 10
+              done
+              echo "==> OpenAM is reachable."
+
+              # Substitute secret values into the properties template using sed
+              sed \
+                -e "s|\${AM_ADMIN_PWD}|${AM_ADMIN_PWD}|g" \
+                -e "s|\${AM_AGENT_PWD}|${AM_AGENT_PWD}|g" \
+                -e "s|\${AM_ENCRYPTION_KEY}|${AM_ENCRYPTION_KEY}|g" \
+                -e "s|\${DS_ADMIN_PWD}|${DS_ADMIN_PWD}|g" \
+                /setup/setup.properties > /tmp/setup.properties
+
+              echo "==> Running configurator..."
+              CONF_JAR=$(find /usr/openam/ssoconfiguratortools -name "openam-configurator-tool*.jar" | head -1)
+              echo "    Jar: $CONF_JAR"
+
+              java -jar "$CONF_JAR" --file /tmp/setup.properties
+
+              echo "==> OpenAM configured successfully."
+          env:
+            - name: AM_ADMIN_PWD
+              valueFrom:
+                secretKeyRef:
+                  name: am-secrets
+                  key: AM_ADMIN_PWD
+            - name: AM_AGENT_PWD
+              valueFrom:
+                secretKeyRef:
+                  name: am-secrets
+                  key: AM_AGENT_PWD
+            - name: AM_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: am-secrets
+                  key: AM_ENCRYPTION_KEY
+            - name: DS_ADMIN_PWD
+              valueFrom:
+                secretKeyRef:
+                  name: ds-passwords
+                  key: DS_UID_ADMIN_PASSWORD
+          volumeMounts:
+            - name: setup-properties
+              mountPath: /setup
+      volumes:
+        - name: setup-properties
+          configMap:
+            name: openam-setup
+            items:
+              - key: setup.properties
+                path: setup.properties

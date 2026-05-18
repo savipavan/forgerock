@@ -1,0 +1,77 @@
+# Requires nginx ingress controller: kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.10.0/deploy/static/provider/cloud/deploy.yaml
+#
+# Traffic routing:
+#   am.localtest.me  →  AM pods (authn/authz split by path)
+#   ig.localtest.me  →  IG (all traffic — IG applies its own route logic)
+#
+#   /openam/XUI/*                    → am-authn  (login UI)
+#   /openam/json/authenticate        → am-authn  (authn REST)
+#   /openam/json/policies/evaluate   → am-authz  (policy eval)
+#   /openam/oauth2/*                 → am-authz  (OAuth2/OIDC)
+#   *                                → ig        (IG proxies/guards downstream apps)
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: forgerock-am-ingress
+  namespace: forgerock
+  annotations:
+    nginx.ingress.kubernetes.io/use-regex: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "50m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: am.localtest.me
+      http:
+        paths:
+          - path: /openam/json/policies/evaluate
+            pathType: Prefix
+            backend:
+              service:
+                name: am-authz
+                port:
+                  number: 80
+          - path: /openam/oauth2
+            pathType: Prefix
+            backend:
+              service:
+                name: am-authz
+                port:
+                  number: 80
+          - path: /openam/json/realm-config/policies
+            pathType: Prefix
+            backend:
+              service:
+                name: am-authz
+                port:
+                  number: 80
+          - path: /openam
+            pathType: Prefix
+            backend:
+              service:
+                name: am-authn
+                port:
+                  number: 80
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: forgerock-ig-ingress
+  namespace: forgerock
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "50m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: ig.localtest.me
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ig
+                port:
+                  number: 80

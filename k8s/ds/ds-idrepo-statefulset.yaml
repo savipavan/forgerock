@@ -1,0 +1,80 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: ds-idrepo
+  namespace: forgerock
+  labels:
+    app: ds-idrepo
+    component: directory-service
+    role: identity-store
+spec:
+  serviceName: ds-idrepo
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ds-idrepo
+  template:
+    metadata:
+      labels:
+        app: ds-idrepo
+        component: directory-service
+        role: identity-store
+    spec:
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: ds-idrepo
+          image: openidentityplatform/opendj:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: ldap
+              containerPort: 1389
+            - name: ldaps
+              containerPort: 1636
+            - name: admin
+              containerPort: 4444
+            - name: http
+              containerPort: 8080
+          env:
+            - name: ROOT_USER_DN
+              value: "cn=Directory Manager"
+            - name: ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: ds-passwords
+                  key: DS_UID_ADMIN_PASSWORD
+            # Suffix for user identities and AM config
+            - name: BASE_DN
+              value: "dc=openam,dc=forgerock,dc=org"
+            - name: ADD_BASE_ENTRY
+              value: "--addBaseEntry"
+            - name: LDAP_PORT
+              value: "1389"
+            - name: ADMIN_CONNECTOR_PORT
+              value: "4444"
+          readinessProbe:
+            tcpSocket:
+              port: 1389
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          livenessProbe:
+            tcpSocket:
+              port: 1389
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 5
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "250m"
+            limits:
+              memory: "1Gi"
+              cpu: "500m"
+          volumeMounts:
+            - name: ds-idrepo-storage
+              mountPath: /opt/opendj/data
+      volumes:
+        - name: ds-idrepo-storage
+          persistentVolumeClaim:
+            claimName: ds-idrepo-data

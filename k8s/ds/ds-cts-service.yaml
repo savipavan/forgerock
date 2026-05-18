@@ -1,0 +1,27 @@
+---
+# Headless service gives stable DNS: ds-cts-0.ds-cts.forgerock.svc.cluster.local
+apiVersion: v1
+kind: Service
+metadata:
+  name: ds-cts
+  namespace: forgerock
+  labels:
+    app: ds-cts
+    component: directory-service
+spec:
+  clusterIP: None
+  selector:
+    app: ds-cts
+  ports:
+    - name: ldap
+      port: 1389
+      targetPort: 1389
+    - name: ldaps
+      port: 1636
+      targetPort: 1636
+    - name: admin
+      port: 4444
+      targetPort: 4444
+    - name: http
+      port: 8080
+      targetPort: 8080

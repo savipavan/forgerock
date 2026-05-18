@@ -1,0 +1,225 @@
+---
+# IG reads routes and config from this ConfigMap, mounted at /var/ig/config
+# Each key becomes a file on the filesystem inside the container.
+# Reference: https://backstage.forgerock.com/docs/ig/7.4/reference/index.html
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ig-config
+  namespace: forgerock
+data:
+  # ─── Main server config ───────────────────────────────────────────────────
+  config.json: |
+    {
+      "heap": [
+        {
+          "name": "ClientHandler",
+          "type": "ClientHandler"
+        },
+        {
+          "name": "capture",
+          "type": "CaptureDecorator",
+          "config": {
+            "captureEntity": false
+          }
+        }
+      ],
+      "handler": {
+        "type": "Router",
+        "name": "router",
+        "baseURI": "http://ig:8080",
+        "config": {
+          "scanInterval": "disabled",
+          "routes": "config/routes"
+        }
+      }
+    }
+
+  # ─── Admin interface (IG REST API at /openig/api) ──────────────────────────
+  admin.json: |
+    {
+      "prefix": "openig",
+      "mode": "DEVELOPMENT"
+    }
+
+  # ─── Route 00: default passthrough (catch-all, lowest priority) ───────────
+  routes/00-default.json: |
+    {
+      "name": "00-default",
+      "condition": "${true}",
+      "heap": [],
+      "handler": {
+        "type": "StaticResponseHandler",
+        "config": {
+          "status": 404,
+          "reason": "Not Found",
+          "headers": {
+            "Content-Type": ["application/json"]
+          },
+          "entity": "{\"error\": \"No route matched the request\"}"
+        }
+      }
+    }
+
+  # ─── Route 01: OAuth2 Resource Server ─────────────────────────────────────
+  # Validates Bearer tokens by calling AM's token introspection endpoint.
+  # Client must send: Authorization: Bearer <access_token>
+  # IG calls: POST /openam/oauth2/introspect
+  routes/01-oauth2-rs.json: |
+    {
+      "name": "01-oauth2-resource-server",
+      "condition": "${matches(request.uri.path, '^/api/protected')}",
+      "heap": [
+        {
+          "name": "AmService-RS",
+          "type": "AmService",
+          "config": {
+            "url": "${systemEnv['AM_URI']}",
+            "realm": "/",
+            "agent": {
+              "id": "${systemEnv['IG_AGENT_ID']}",
+              "password": "${systemEnv['IG_AGENT_PASSWORD']}"
+            },
+            "sessionCache": {
+              "enabled": true,
+              "timeout": "3 minutes"
+            }
+          }
+        },
+        {
+          "name": "OAuth2ResourceServer",
+          "type": "OAuth2ResourceServerFilter",
+          "config": {
+            "scopes": ["openid", "profile"],
+            "tokenIntrospectionEndpoint": "${systemEnv['AM_URI']}/oauth2/introspect",
+            "clientId": "${systemEnv['IG_CLIENT_ID']}",
+            "clientSecret": "${systemEnv['IG_CLIENT_SECRET']}",
+            "requireHttps": false,
+            "cache": {
+              "enabled": true,
+              "defaultTimeout": "2 minutes"
+            }
+          }
+        }
+      ],
+      "handler": {
+        "type": "Chain",
+        "config": {
+          "filters": [
+            {
+              "name": "OAuth2ResourceServer"
+            }
+          ],
+          "handler": {
+            "type": "ReverseProxyHandler",
+            "config": {
+              "baseURI": "${systemEnv['BACKEND_URI']}"
+            }
+          }
+        }
+      }
+    }
+
+  # ─── Route 02: Policy Enforcement (calls am-authz pod) ────────────────────
+  # IG checks AM policy before proxying. Routes to am-authz for PEP.
+  # Flow: Client → IG → AM-authz (/policies/evaluate) → Backend
+  routes/02-policy-enforcement.json: |
+    {
+      "name": "02-policy-enforcement",
+      "condition": "${matches(request.uri.path, '^/api/policy-protected')}",
+      "heap": [
+        {
+          "name": "AmService-PEP",
+          "type": "AmService",
+          "config": {
+            "url": "${systemEnv['AM_URI']}",
+            "realm": "/",
+            "agent": {
+              "id": "${systemEnv['IG_AGENT_ID']}",
+              "password": "${systemEnv['IG_AGENT_PASSWORD']}"
+            }
+          }
+        },
+        {
+          "name": "PolicyFilter",
+          "type": "PolicyEnforcementFilter",
+          "config": {
+            "amService": "AmService-PEP",
+            "pepRealm": "/",
+            "ssoTokenSubject": "${contexts.ssoToken.info.uid}",
+            "failureHandler": {
+              "type": "StaticResponseHandler",
+              "config": {
+                "status": 403,
+                "reason": "Forbidden",
+                "entity": "{\"error\": \"Policy denied access\"}"
+              }
+            }
+          }
+        }
+      ],
+      "handler": {
+        "type": "Chain",
+        "config": {
+          "filters": [
+            { "name": "PolicyFilter" }
+          ],
+          "handler": {
+            "type": "ReverseProxyHandler",
+            "config": {
+              "baseURI": "${systemEnv['BACKEND_URI']}"
+            }
+          }
+        }
+      }
+    }
+
+  # ─── Route 03: SSO Session Validation ─────────────────────────────────────
+  # Validates AM session cookie before proxying. Routes to am-authn for SSO.
+  # Client must have a valid AM session cookie (iPlanetDirectoryPro by default).
+  routes/03-sso-session.json: |
+    {
+      "name": "03-sso-session",
+      "condition": "${matches(request.uri.path, '^/app')}",
+      "heap": [
+        {
+          "name": "AmService-SSO",
+          "type": "AmService",
+          "config": {
+            "url": "${systemEnv['AM_AUTHN_URI']}",
+            "realm": "/",
+            "agent": {
+              "id": "${systemEnv['IG_AGENT_ID']}",
+              "password": "${systemEnv['IG_AGENT_PASSWORD']}"
+            },
+            "sessionCache": {
+              "enabled": true,
+              "timeout": "5 minutes"
+            },
+            "cookieName": "iPlanetDirectoryPro"
+          }
+        },
+        {
+          "name": "SingleSignOnFilter",
+          "type": "SingleSignOnFilter",
+          "config": {
+            "amService": "AmService-SSO",
+            "loginEndpoint": "${systemEnv['AM_AUTHN_URI']}/XUI/?realm=/#login"
+          }
+        }
+      ],
+      "handler": {
+        "type": "Chain",
+        "config": {
+          "filters": [
+            { "name": "SingleSignOnFilter" }
+          ],
+          "handler": {
+            "type": "ReverseProxyHandler",
+            "config": {
+              "baseURI": "${systemEnv['BACKEND_URI']}"
+            }
+          }
+        }
+      }
+    }

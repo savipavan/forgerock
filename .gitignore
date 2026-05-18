@@ -1,0 +1,7 @@
+data/
+*.local.yaml
+*.local.ps1
+secrets/*.yaml
+!secrets/*.yaml.template
+# Real GCP key — never commit
+gcp-key.json

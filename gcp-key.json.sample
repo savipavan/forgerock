@@ -1,0 +1,19 @@
+{
+  "_INSTRUCTIONS": {
+    "step1": "Go to https://backstage.forgerock.com → Downloads → DevOps → 'Automated Access'",
+    "step2": "Click 'Generate Service Account Key' — downloads a real JSON file",
+    "step3": "Rename it to gcp-key.json and place it in this repo root (it is gitignored)",
+    "step4": "Run: scripts\\01-setup.ps1",
+    "alternative": "See scripts\\get-registry-credentials.ps1 for all methods"
+  },
+  "type": "service_account",
+  "project_id": "forgeops-public",
+  "private_key_id": "abc123def456abc123def456abc123def456abc1",
+  "private_key": "-----BEGIN RSA PRIVATE KEY-----\n<YOUR_PRIVATE_KEY_CONTENT_HERE>\n-----END RSA PRIVATE KEY-----\n",
+  "client_email": "your-service-account@forgeops-public.iam.gserviceaccount.com",
+  "client_id": "123456789012345678901",
+  "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+  "token_uri": "https://oauth2.googleapis.com/token",
+  "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
+  "client_x509_cert_url": "https://www.googleapis.com/robot/accounts/v1/metadata/x509/your-service-account%40forgeops-public.iam.gserviceaccount.com"
+}

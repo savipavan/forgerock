@@ -1,0 +1,38 @@
+---
+# ClusterIP for internal routing via Ingress
+apiVersion: v1
+kind: Service
+metadata:
+  name: am-authn
+  namespace: forgerock
+  labels:
+    app: am-authn
+    component: access-management
+    role: authentication
+spec:
+  type: ClusterIP
+  selector:
+    app: am-authn
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+---
+# NodePort for direct local testing without Ingress
+apiVersion: v1
+kind: Service
+metadata:
+  name: am-authn-nodeport
+  namespace: forgerock
+  labels:
+    app: am-authn
+spec:
+  type: NodePort
+  selector:
+    app: am-authn
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+      # Access via http://localhost:30080/openam
+      nodePort: 30080

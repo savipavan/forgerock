@@ -1,0 +1,85 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: ds-cts
+  namespace: forgerock
+  labels:
+    app: ds-cts
+    component: directory-service
+    role: cts-store
+spec:
+  serviceName: ds-cts
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ds-cts
+  template:
+    metadata:
+      labels:
+        app: ds-cts
+        component: directory-service
+        role: cts-store
+    spec:
+      # No imagePullSecrets — openidentityplatform/* is public Docker Hub
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: ds-cts
+          # Open Identity Platform OpenDJ (open-source ForgeRock DS fork)
+          # Source: https://github.com/OpenIdentityPlatform/OpenDJ
+          # Docs:   https://doc.openidentityplatform.org/opendj
+          image: openidentityplatform/opendj:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: ldap
+              containerPort: 1389
+            - name: ldaps
+              containerPort: 1636
+            - name: admin
+              containerPort: 4444
+            - name: http
+              containerPort: 8080
+          env:
+            # OpenDJ handles first-run setup automatically when these are set
+            # and /opt/opendj/data is empty
+            - name: ROOT_USER_DN
+              value: "cn=Directory Manager"
+            - name: ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: ds-passwords
+                  key: DS_UID_ADMIN_PASSWORD
+            - name: BASE_DN
+              value: "dc=openam,dc=forgerock,dc=org"
+            - name: ADD_BASE_ENTRY
+              value: "--addBaseEntry"
+            - name: LDAP_PORT
+              value: "1389"
+            - name: ADMIN_CONNECTOR_PORT
+              value: "4444"
+          readinessProbe:
+            tcpSocket:
+              port: 1389
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          livenessProbe:
+            tcpSocket:
+              port: 1389
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 5
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "250m"
+            limits:
+              memory: "1Gi"
+              cpu: "500m"
+          volumeMounts:
+            - name: ds-cts-storage
+              mountPath: /opt/opendj/data
+      volumes:
+        - name: ds-cts-storage
+          persistentVolumeClaim:
+            claimName: ds-cts-data

@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: ds-cts-pv
+  labels:
+    type: local
+    app: ds-cts
+spec:
+  storageClassName: local-storage
+  capacity:
+    storage: 5Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  hostPath:
+    # Docker Desktop on Windows (WSL2) mounts C:\ at /run/desktop/mnt/host/c
+    # Adjust if using Hyper-V backend: /host_mnt/c/Users/...
+    path: /run/desktop/mnt/host/c/Users/varri/forgerock/data/ds-cts
+    type: DirectoryOrCreate

@@ -1,0 +1,117 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ig
+  namespace: forgerock
+  labels:
+    app: ig
+    component: identity-gateway
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ig
+  template:
+    metadata:
+      labels:
+        app: ig
+        component: identity-gateway
+    spec:
+      # No imagePullSecrets — public Docker Hub image
+      terminationGracePeriodSeconds: 30
+      initContainers:
+        - name: wait-for-am
+          image: busybox:1.36
+          command:
+            - /bin/sh
+            - -c
+            - |
+              echo "Waiting for am-authn..."
+              until wget -qO- http://am-authn/openam/isAlive.jsp 2>/dev/null | grep -q "OK"; do
+                sleep 5
+              done
+              echo "am-authn is ready."
+      containers:
+        - name: ig
+          # Open Identity Platform OpenIG (open-source ForgeRock IG fork)
+          # Source: https://github.com/OpenIdentityPlatform/OpenIG
+          # Docs:   https://doc.openidentityplatform.org/openig
+          image: openidentityplatform/openig:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: AM_AUTHN_URI
+              value: "http://am-authn/openam"
+            - name: AM_URI
+              value: "http://am-authz/openam"
+            - name: IG_AGENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: ig-secrets
+                  key: IG_AGENT_ID
+            - name: IG_AGENT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: ig-secrets
+                  key: IG_AGENT_PASSWORD
+            - name: IG_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: ig-secrets
+                  key: IG_CLIENT_ID
+            - name: IG_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: ig-secrets
+                  key: IG_CLIENT_SECRET
+            - name: BACKEND_URI
+              value: "http://httpbin:80"
+            - name: OPENIG_BASE_CONFIGURATION_DIRECTORY
+              value: "/var/ig/config"
+            - name: JAVA_OPTS
+              value: "-Xmx512m -Xms256m"
+          readinessProbe:
+            httpGet:
+              path: /openig/api/info
+              port: 8080
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /openig/api/info
+              port: 8080
+            initialDelaySeconds: 30
+            periodSeconds: 30
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "250m"
+            limits:
+              memory: "1Gi"
+              cpu: "500m"
+          volumeMounts:
+            - name: ig-config
+              mountPath: /var/ig/config/config.json
+              subPath: config.json
+            - name: ig-config
+              mountPath: /var/ig/config/admin.json
+              subPath: admin.json
+            - name: ig-config
+              mountPath: /var/ig/config/routes/00-default.json
+              subPath: routes/00-default.json
+            - name: ig-config
+              mountPath: /var/ig/config/routes/01-oauth2-rs.json
+              subPath: routes/01-oauth2-rs.json
+            - name: ig-config
+              mountPath: /var/ig/config/routes/02-policy-enforcement.json
+              subPath: routes/02-policy-enforcement.json
+            - name: ig-config
+              mountPath: /var/ig/config/routes/03-sso-session.json
+              subPath: routes/03-sso-session.json
+      volumes:
+        - name: ig-config
+          configMap:
+            name: ig-config

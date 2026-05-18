@@ -1,0 +1,70 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: openam
+  namespace: forgerock
+  labels:
+    app: openam
+    component: access-management
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: openam
+  template:
+    metadata:
+      labels:
+        app: openam
+        component: access-management
+    spec:
+      terminationGracePeriodSeconds: 30
+      initContainers:
+        # Wait for both DS pods before starting Tomcat
+        - name: wait-for-ds
+          image: busybox:1.36
+          command:
+            - /bin/sh
+            - -c
+            - |
+              until nc -z ds-idrepo-0.ds-idrepo 1389; do echo "waiting for ds-idrepo..."; sleep 3; done
+              until nc -z ds-cts-0.ds-cts 1389; do echo "waiting for ds-cts..."; sleep 3; done
+              echo "DS ready."
+        # No permission fix needed — /home/openam is owned by uid=1001 (openam)
+      containers:
+        - name: openam
+          image: openidentityplatform/openam:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            # Extra heap for embedded OpenDJ running alongside Tomcat
+            - name: JAVA_OPTS
+              value: "-Xmx1536m -Xms512m -Dcom.iplanet.am.logStatus=ON"
+          # TCP socket probe — works both before and after AM is configured
+          readinessProbe:
+            tcpSocket:
+              port: 8080
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          livenessProbe:
+            tcpSocket:
+              port: 8080
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 5
+          resources:
+            requests:
+              memory: "2Gi"
+              cpu: "500m"
+            limits:
+              memory: "3Gi"
+              cpu: "1000m"
+          volumeMounts:
+            - name: openam-config
+              mountPath: /home/openam
+      volumes:
+        - name: openam-config
+          emptyDir: {}

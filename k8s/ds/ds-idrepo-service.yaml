@@ -1,0 +1,26 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ds-idrepo
+  namespace: forgerock
+  labels:
+    app: ds-idrepo
+    component: directory-service
+spec:
+  clusterIP: None
+  selector:
+    app: ds-idrepo
+  ports:
+    - name: ldap
+      port: 1389
+      targetPort: 1389
+    - name: ldaps
+      port: 1636
+      targetPort: 1636
+    - name: admin
+      port: 4444
+      targetPort: 4444
+    - name: http
+      port: 8080
+      targetPort: 8080

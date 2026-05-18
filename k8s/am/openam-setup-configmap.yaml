@@ -1,0 +1,50 @@
+---
+# Silent-install properties file for OpenAM 14.x (Open Identity Platform).
+# Mounted into the am-authn pod; the configurator init-container reads it.
+# Reference: https://doc.openidentityplatform.org/openam/installation-guide/install-openam-silently
+#
+# DATA_STORE=embedded: AM runs its own embedded OpenDJ for service/config data.
+# This avoids the external-DS chicken-and-egg problem in AMSetupServlet.configure()
+# where reInitConfigProperties() needs an admin SSO token before ou=services exists.
+# User identities are stored in the external ds-idrepo user store.
+#
+# Passwords here come from the am-secrets and ds-passwords k8s Secrets.
+# The init container substitutes them via envsubst before running the configurator.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: openam-setup
+  namespace: forgerock
+data:
+  setup.properties: |
+    SERVER_URL=http://openam:8080
+    DEPLOYMENT_URI=/openam
+    BASE_DIR=/home/openam
+    locale=en_US
+    PLATFORM_LOCALE=en_US
+    AM_ENC_KEY=${AM_ENCRYPTION_KEY}
+    ADMIN_PWD=${AM_ADMIN_PWD}
+    # AMLDAPUSERPASSWD is the default J2EE/web agent password — must differ from ADMIN_PWD
+    AMLDAPUSERPASSWD=${AM_AGENT_PWD}
+    COOKIE_DOMAIN=.localtest.me
+    ACCEPT_LICENSES=true
+
+    # Embedded DS stores AM service configs inside the pod (avoids external-DS setup race)
+    DATA_STORE=embedded
+    DIRECTORY_SSL=SIMPLE
+    DIRECTORY_SERVER=localhost
+    DIRECTORY_PORT=50389
+    DIRECTORY_ADMIN_PORT=4444
+    DIRECTORY_JMX_PORT=1689
+    ROOT_SUFFIX=dc=openam,dc=forgerock,dc=org
+    DS_DIRMGRDN=cn=Directory Manager
+    DS_DIRMGRPASSWD=${DS_ADMIN_PWD}
+
+    # External ds-idrepo as the user identity store
+    USERSTORE_TYPE=LDAPv3ForOpenDS
+    USERSTORE_SSL=SIMPLE
+    USERSTORE_HOST=ds-idrepo-0.ds-idrepo.forgerock.svc.cluster.local
+    USERSTORE_PORT=1389
+    USERSTORE_SUFFIX=dc=openam,dc=forgerock,dc=org
+    USERSTORE_MGRDN=cn=Directory Manager
+    USERSTORE_PASSWD=${DS_ADMIN_PWD}

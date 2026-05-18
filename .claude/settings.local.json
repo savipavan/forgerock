@@ -1,0 +1,36 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(kubectl get *)",
+      "Bash(kubectl logs *)",
+      "Bash(grep -v \"^$\")",
+      "Bash(MSYS_NO_PATHCONV=1 kubectl exec -n forgerock deployment/openam -- id)",
+      "Bash(MSYS_NO_PATHCONV=1 kubectl exec -n forgerock deployment/openam -- ls -la /root/openam)",
+      "Bash(kubectl apply *)",
+      "Bash(kubectl rollout *)",
+      "Bash(kubectl delete *)",
+      "Bash(MSYS_NO_PATHCONV=1 kubectl exec -n forgerock deployment/openam -- ls -la /root/)",
+      "Bash(MSYS_NO_PATHCONV=1 kubectl exec -n forgerock deployment/openam -- ls -la /root/openam/)",
+      "Bash(MSYS_NO_PATHCONV=1 kubectl exec -n forgerock deployment/openam -- find / -maxdepth 3 -writable -type d)",
+      "Bash(kubectl describe *)",
+      "Bash(kubectl exec *)",
+      "Bash(MSYS_NO_PATHCONV=1 kubectl exec -n forgerock openam-598bf7d966-4lt2d -- cat /home/openam/install.log)",
+      "Bash(kubectl scale statefulset *)",
+      "Bash(kubectl wait *)",
+      "Bash(MSYS_NO_PATHCONV=1 kubectl exec *)",
+      "Bash(curl *)",
+      "PowerShell(kubectl exec *)",
+      "PowerShell(kubectl delete job am-configurator -n forgerock 2>&1; kubectl apply -f C:\\\\Users\\\\varri\\\\forgerock\\\\k8s\\\\am\\\\openam-setup-configmap.yaml 2>&1)",
+      "PowerShell(kubectl rollout restart *)",
+      "PowerShell(kubectl apply *)",
+      "PowerShell(kubectl rollout status *)",
+      "PowerShell(kubectl get pods *)",
+      "PowerShell(kubectl logs *)",
+      "PowerShell(Invoke-WebRequest -Uri \"http://localhost:30080/openam/config/options.htm\" -UseBasicParsing 2>&1 | Select-Object StatusCode,StatusDescription; Invoke-WebRequest -Uri \"http://localhost:30080/openam/UI/Login\" -UseBasicParsing 2>&1 | Select-Object StatusCode,StatusDescription)",
+      "PowerShell(Get-Content *)",
+      "PowerShell(Resolve-DnsName *)",
+      "PowerShell(Invoke-WebRequest -Uri \"http://openam.localtest.me:30080/openam/json/serverinfo/*\" -UseBasicParsing -Method GET 2>&1 | Select-Object StatusCode; Invoke-WebRequest -Uri \"http://openam.localtest.me:30080/openam/XUI\" -UseBasicParsing 2>&1 | Select-Object StatusCode)",
+      "PowerShell(kubectl get secret *)"
+    ]
+  }
+}

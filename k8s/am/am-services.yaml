@@ -1,0 +1,71 @@
+---
+# Both services select the same openam pods.
+# Ingress routes /openam/XUI + /json/authenticate → am-authn
+# and /oauth2 + /json/policies → am-authz.
+# Same pod handles everything; the split is at the ingress layer.
+apiVersion: v1
+kind: Service
+metadata:
+  name: am-authn
+  namespace: forgerock
+  labels:
+    app: openam
+    role: authentication
+spec:
+  type: ClusterIP
+  selector:
+    app: openam
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: am-authz
+  namespace: forgerock
+  labels:
+    app: openam
+    role: authorization
+spec:
+  type: ClusterIP
+  selector:
+    app: openam
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+---
+# Internal service used by the configurator Job and inter-pod calls
+apiVersion: v1
+kind: Service
+metadata:
+  name: openam
+  namespace: forgerock
+  labels:
+    app: openam
+spec:
+  type: ClusterIP
+  selector:
+    app: openam
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+---
+# NodePort for direct local browser/curl access
+apiVersion: v1
+kind: Service
+metadata:
+  name: openam-nodeport
+  namespace: forgerock
+spec:
+  type: NodePort
+  selector:
+    app: openam
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+      nodePort: 30080
